@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Budget Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js/dist/chart.umd.min.js"></script>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col items-center p-4 relative">
+
+  <!-- Hidden Menu (Top Right) -->
+  <div class="absolute top-4 right-4">
+    <button id="menuBtn" class="p-2 rounded-full bg-gray-200 hover:bg-gray-300">
+      ☰
+    </button>
+    <div id="menuDropdown" class="hidden absolute right-0 mt-2 w-40 bg-white border rounded-lg shadow-lg">
+      <button id="resetBtn" class="block w-full text-left px-4 py-2 text-red-600 hover:bg-gray-100">
+        Reset Data
+      </button>
+      <button id="logoutBtn" class="block w-full text-left px-4 py-2 text-blue-600 hover:bg-gray-100">
+        Logout
+      </button>
+    </div>
+  </div>
+
+  <!-- Balance Summary -->
+  <div class="w-full max-w-4xl bg-gradient-to-r from-indigo-500 to-purple-500 text-white rounded-2xl shadow-lg p-6 mb-6">
+    <h1 class="text-2xl font-bold">Total Balance</h1>
+    <p id="total-balance" class="text-4xl font-extrabold mt-2">$0.00</p>
+    <div class="flex justify-between mt-4">
+      <div>
+        <p class="text-sm">Income</p>
+        <p id="total-income" class="text-lg font-bold text-green-300">$0.00</p>
+      </div>
+      <div>
+        <p class="text-sm">Expenses</p>
+        <p id="total-expenses" class="text-lg font-bold text-red-300">$0.00</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Transaction -->
+  <div class="w-full max-w-4xl bg-white rounded-2xl shadow-lg p-6">
+    <h2 class="text-lg font-bold mb-4">Add Transaction</h2>
+    <form id="transaction-form" class="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <input type="text" id="name" placeholder="Name" required class="border rounded-lg p-2 w-full" />
+      <input type="number" id="amount" placeholder="Amount" required class="border rounded-lg p-2 w-full" />
+      <select id="type" class="border rounded-lg p-2 w-full">
+        <option value="income">Income</option>
+        <option value="expense">Expense</option>
+      </select>
+      <button type="submit" class="bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg p-2">Add</button>
+    </form>
+  </div>
+
+  <!-- Chart -->
+  <div class="w-full max-w-4xl p-6 mb-6">
+    <h2 class="text-lg font-bold mb-4 text-gray-700">Spending Overview</h2>
+    <div class="flex justify-center items-center relative">
+      <canvas id="spendingChart" class="max-w-[250px]"></canvas>
+      <div id="chartCenterText" class="absolute text-center">
+        <p class="text-xl font-bold text-gray-800">0%</p>
+        <span class="text-xs text-gray-500">Expenses</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Transaction List -->
+  <div class="w-full max-w-4xl bg-white rounded-2xl shadow-lg p-6 mb-6">
+    <h2 class="text-lg font-bold mb-4">Transactions</h2>
+    <ul id="transaction-list" class="divide-y divide-gray-200"></ul>
+  </div>
+
+<script>
+  let transactions = JSON.parse(localStorage.getItem("transactions")) || [];
+  let spendingChart;
+
+  // Menu toggle
+  document.getElementById("menuBtn").addEventListener("click", () => {
+    document.getElementById("menuDropdown").classList.toggle("hidden");
+  });
+
+  function renderSpendingChart(income, expenses) {
+    const ctx = document.getElementById('spendingChart').getContext('2d');
+    const centerText = document.getElementById("chartCenterText");
+    if (spendingChart) spendingChart.destroy();
+
+    spendingChart = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: ['Income', 'Expenses'],
+        datasets: [{
+          data: [income, expenses],
+          backgroundColor: ['#4ade80', '#f87171'],
+          borderWidth: 0,
+          hoverOffset: 10
+        }]
+      },
+      options: {
+        cutout: '70%',
+        responsive: false,
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: {
+              color: '#374151',
+              font: { size: 12 }
+            }
+          }
+        }
+      }
+    });
+
+    const total = income + expenses;
+    const expensePercent = total ? Math.round((expenses / total) * 100) : 0;
+    centerText.innerHTML = `
+      <p class="text-xl font-bold text-gray-800">${expensePercent}%</p>
+      <span class="text-xs text-gray-500">Expenses</span>
+    `;
+  }
+
+  function updateUI() {
+    const income = transactions.filter(t => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
+    const expenses = transactions.filter(t => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
+    const balance = income - expenses;
+
+    document.getElementById("total-income").textContent = `$${income.toFixed(2)}`;
+    document.getElementById("total-expenses").textContent = `$${expenses.toFixed(2)}`;
+    document.getElementById("total-balance").textContent = `$${balance.toFixed(2)}`;
+
+    const list = document.getElementById("transaction-list");
+    list.innerHTML = "";
+    transactions.forEach((t) => {
+      const li = document.createElement("li");
+      li.className = "flex justify-between py-2";
+      li.innerHTML = `
+        <span>${t.name}</span>
+        <span class="${t.type === 'income' ? 'text-green-500' : 'text-red-500'}">
+          ${t.type === 'income' ? '+' : '-'}$${t.amount.toFixed(2)}
+        </span>
+      `;
+      list.appendChild(li);
+    });
+
+    renderSpendingChart(income, expenses);
+    localStorage.setItem("transactions", JSON.stringify(transactions));
+  }
+
+  document.getElementById("transaction-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const name = document.getElementById("name").value;
+    const amount = parseFloat(document.getElementById("amount").value);
+    const type = document.getElementById("type").value;
+    if (!name || isNaN(amount)) return;
+
+    transactions.push({ name, amount, type });
+    updateUI();
+    e.target.reset();
+  });
+
+  // Reset button logic
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    if (confirm("Are you sure you want to reset all data? This cannot be undone.")) {
+      transactions = [];
+      localStorage.removeItem("transactions");
+      updateUI();
+      alert("All transactions have been reset!");
+    }
+  });
+
+  // Logout button logic
+  document.getElementById("logoutBtn").addEventListener("click", () => {
+    localStorage.removeItem("loggedIn");
+    window.location.href = "login.html";
+  });
+
+  updateUI(); // initialize
+</script>
+
+</body>
+</html>
